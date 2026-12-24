@@ -98,8 +98,16 @@ async function getTwseData() {
   throw new Error('近 10 日無 TWSE 資料');
 }
 
+function formatTaipei(iso) {
+  const d = new Date(iso);
+  const t = new Date(d.getTime() + 8 * 3600000);
+  const p = (n) => String(n).padStart(2, '0');
+  return t.getUTCFullYear() + '-' + p(t.getUTCMonth() + 1) + '-' + p(t.getUTCDate()) + ' ' + p(t.getUTCHours()) + ':' + p(t.getUTCMinutes());
+}
+
 function generateHtml(data) {
   const dataJson = JSON.stringify(data);
+  const updatedAt = formatTaipei(data.generatedAt);
   return `<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -123,6 +131,8 @@ function generateHtml(data) {
   .wrap { max-width:1200px; margin:0 auto; padding:24px 16px 48px; }
   header h1 { font-size:1.4rem; margin:0 0 4px; }
   header p { color:var(--muted); margin:0 0 20px; font-size:0.9rem; }
+  header .meta { font-size:0.85rem; margin:0 0 12px; }
+  header .meta strong { color:var(--text); }
   .panels { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
   @media (max-width:820px) { .panels { grid-template-columns:1fr; } }
   .panel { background:var(--card); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
@@ -157,6 +167,7 @@ function generateHtml(data) {
 <div class="wrap">
   <header>
     <h1>0050 / 0051 成分股：每股淨值與現價</h1>
+    <p class="meta">資料日期：<strong>${data.twseDate}</strong>｜更新時間：<strong>${updatedAt}</strong>（台北時間）</p>
     <p>每股淨值 = 收盤價 ÷ 股價淨值比（TWSE 資料推算），僅供參考。每個清單最多顯示 10 檔，其餘可卷動檢視。「低於淨值比例」指股價淨值比 &lt; 1（股價低於每股淨值）的成分股占比。</p>
   </header>
   <div class="panels">

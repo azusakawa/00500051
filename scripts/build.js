@@ -4,7 +4,7 @@
 // 資料來源：
 //   - 成分股與權重：etfinfo.tw（解析頁面內嵌 Nuxt/devalue payload）
 //   - 收盤價、股價淨值比：TWSE 開放資料「個股日本益比、殖利率及股價淨值比」
-// 每股淨值 = 收盤價 ÷ 股價淨值比（推算值）
+//   - 每股淨值：TWSE 開放資料「上市公司資產負債表」之「每股參考淨值」（官方公布數值，非推算）
 //
 // 用法：node scripts/build.js
 
@@ -98,6 +98,34 @@ async function getTwseData() {
   throw new Error('近 10 日無 TWSE 資料');
 }
 
+// 取官方每股淨值：TWSE 開放資料「上市公司資產負債表」（各產業分類端點）之「每股參考淨值」
+// 端點回傳最新一期已申報財報（目前為 115 年第 3 季），含官方公布之每股參考淨值
+const NAV_ENDPOINTS = [
+  't187ap07_L_ci',   // 一般業
+  't187ap07_L_basi', // 金融業
+  't187ap07_L_bd',   // 證券期貨業
+  't187ap07_L_fh',   // 金控業
+  't187ap07_L_ins',  // 保險業
+  't187ap07_L_mim',  // 異業
+];
+
+async function getOfficialNav() {
+  const map = {};
+  let period = null;
+  for (const ep of NAV_ENDPOINTS) {
+    const arr = await fetchJson('https://openapi.twse.com.tw/v1/opendata/' + ep);
+    for (const rec of arr) {
+      const code = rec['公司代號'];
+      const nav = parseFloat(rec['每股參考淨值']);
+      if (!isNaN(nav)) {
+        map[code] = nav;
+        period = { year: rec['年度'], season: rec['季別'] };
+      }
+    }
+  }
+  return { map, period };
+}
+
 function formatTaipei(iso) {
   const d = new Date(iso);
   const t = new Date(d.getTime() + 8 * 3600000);
@@ -168,7 +196,7 @@ function generateHtml(data) {
   <header>
     <h1>0050 / 0051 成分股：每股淨值與現價</h1>
     <p class="meta">資料日期：<strong>${data.twseDate}</strong>｜更新時間：<strong>${updatedAt}</strong>（台北時間）</p>
-    <p>每股淨值 = 收盤價 ÷ 股價淨值比（TWSE 資料推算），僅供參考。每個清單最多顯示 10 檔，其餘可卷動檢視。「低於淨值比例」指股價淨值比 &lt; 1（股價低於每股淨值）的成分股占比。</p>
+    <p>每股淨值為 TWSE 開放資料「上市公司資產負債表」公布之「每股參考淨值」${data.navPeriod ? '（' + data.navPeriod + '財報期）' : ''}，非推算值。每個清單最多顯示 10 檔，其餘可卷動檢視。「低於淨值比例」指股價淨值比 &lt; 1（股價低於每股淨值）的成分股占比。</p>
   </header>
   <div class="panels">
     <div class="panel" id="panel-0050"></div>
@@ -287,7 +315,7 @@ function renderNotes() {
     }
   }
   const li = document.createElement('li');
-  li.textContent = '收盤價與股價淨值比取自 TWSE（' + DATA.twseDate + '）；每股淨值為推算值，僅供參考。';
+  li.textContent = '收盤價與股價淨值比取自 TWSE（' + DATA.twseDate + '）；每股淨值為 TWSE 上市公司資產負債表公布之「每股參考淨值」' + (DATA.navPeriod ? '（' + DATA.navPeriod + '財報期）' : '') + '。';
   ul.appendChild(li);
   notes.appendChild(ul);
 }
@@ -304,6 +332,10 @@ async function main() {
   const twse = await getTwseData();
   console.log('TWSE 資料日期: ' + twse.dateStr);
 
+  const navData = await getOfficialNav();
+  console.log('官方每股淨值: ' + Object.keys(navData.map).length + ' 家公司' +
+    (navData.period ? '（' + navData.period.year + ' 年第 ' + navData.period.season + ' 季）' : ''));
+
   const etfs = {};
   for (const etf of ETF_LIST) {
     const html = await fetchText('https://www.etfinfo.tw/etf/' + etf.code + '/holdings');
@@ -316,7 +348,7 @@ async function main() {
           stocks.push({
             code: h.code, name: h.name, weight: h.weight,
             close: tw.close, pb: tw.pb,
-            nav: tw.pb > 0 ? +(tw.close / tw.pb).toFixed(2) : null,
+            nav: navData.map[h.code] !== undefined ? navData.map[h.code] : null,
           });
         } else {
           missing.push({ code: h.code, name: h.name });
@@ -327,13 +359,16 @@ async function main() {
     }
     stocks.sort((a, b) => b.weight - a.weight);
     const belowBook = { count: stocks.filter(s => s.pb !== null && s.pb < 1).length, total: stocks.length };
+    const noNav = stocks.filter(s => s.nav === null).map(s => s.code + ' ' + s.name);
     etfs[etf.code] = { name: etf.name, stocks, futures, missing, note: NOTES[etf.code] || '', belowBook };
     console.log(etf.code + ' ' + etf.name + ': ' + stocks.length + ' 檔股票, ' + futures.length + ' 檔期貨, ' + missing.length + ' 檔缺資料, 低於淨值 ' + belowBook.count + '/' + belowBook.total);
     if (missing.length) console.log('  缺資料: ' + missing.map(m => m.code + m.name).join(', '));
+    if (noNav.length) console.log('  無官方每股淨值: ' + noNav.join(', '));
   }
 
   const data = {
     twseDate: twse.dateStr,
+    navPeriod: navData.period ? navData.period.year + '年第' + navData.period.season + '季' : null,
     generatedAt: new Date().toISOString(),
     etfs,
   };

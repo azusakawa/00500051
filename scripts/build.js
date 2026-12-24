@@ -109,12 +109,12 @@ function generateHtml(data) {
 <style>
   :root {
     --bg:#f6f7f9; --card:#ffffff; --text:#1c2733; --muted:#6b7684;
-    --border:#e3e8ee; --accent:#0b6bcb; --th-bg:#f0f3f7; --hover:#f5f8fb;
+    --border:#e3e8ee; --accent:#0b6bcb; --accent-soft:#e8f1fb; --th-bg:#f0f3f7; --hover:#f5f8fb;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg:#101418; --card:#1a2026; --text:#e8edf2; --muted:#9aa5b1;
-      --border:#2a323b; --accent:#4da3ff; --th-bg:#222a33; --hover:#202830;
+      --border:#2a323b; --accent:#4da3ff; --accent-soft:#16283a; --th-bg:#222a33; --hover:#202830;
     }
   }
   * { box-sizing:border-box; }
@@ -131,6 +131,10 @@ function generateHtml(data) {
   .panel-title { font-size:1.05rem; font-weight:700; }
   .panel-title .code { color:var(--accent); }
   .panel-sub { color:var(--muted); font-size:0.78rem; text-align:right; }
+  .panel-stat { padding:8px 16px; border-bottom:1px solid var(--border); background:var(--accent-soft);
+    display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:0.85rem; }
+  .panel-stat .label { color:var(--muted); }
+  .panel-stat .value { font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums; }
   .scroll { overflow-y:auto; }
   table { width:100%; border-collapse:collapse; font-size:0.88rem; }
   th,td { padding:8px 12px; text-align:right; white-space:nowrap; }
@@ -153,7 +157,7 @@ function generateHtml(data) {
 <div class="wrap">
   <header>
     <h1>0050 / 0051 成分股：每股淨值與現價</h1>
-    <p>每股淨值 = 收盤價 ÷ 股價淨值比（TWSE 資料推算），僅供參考。每個清單最多顯示 10 檔，其餘可卷動檢視。</p>
+    <p>每股淨值 = 收盤價 ÷ 股價淨值比（TWSE 資料推算），僅供參考。每個清單最多顯示 10 檔，其餘可卷動檢視。「低於淨值比例」指股價淨值比 &lt; 1（股價低於每股淨值）的成分股占比。</p>
   </header>
   <div class="panels">
     <div class="panel" id="panel-0050"></div>
@@ -193,6 +197,21 @@ function renderPanel(code) {
   head.appendChild(title);
   head.appendChild(sub);
   panel.appendChild(head);
+
+  // 低於淨值比例（股價淨值比 < 1）
+  const stat = document.createElement('div');
+  stat.className = 'panel-stat';
+  const label = document.createElement('span');
+  label.className = 'label';
+  label.textContent = '低於淨值比例（P/B < 1）';
+  const value = document.createElement('span');
+  value.className = 'value';
+  const bb = etf.belowBook;
+  const pct = bb.total ? (bb.count / bb.total * 100).toFixed(1) : '0.0';
+  value.textContent = bb.count + '/' + bb.total + '（' + pct + '%）';
+  stat.appendChild(label);
+  stat.appendChild(value);
+  panel.appendChild(stat);
 
   const scroll = document.createElement('div');
   scroll.className = 'scroll';
@@ -296,8 +315,9 @@ async function main() {
       }
     }
     stocks.sort((a, b) => b.weight - a.weight);
-    etfs[etf.code] = { name: etf.name, stocks, futures, missing, note: NOTES[etf.code] || '' };
-    console.log(etf.code + ' ' + etf.name + ': ' + stocks.length + ' 檔股票, ' + futures.length + ' 檔期貨, ' + missing.length + ' 檔缺資料');
+    const belowBook = { count: stocks.filter(s => s.pb !== null && s.pb < 1).length, total: stocks.length };
+    etfs[etf.code] = { name: etf.name, stocks, futures, missing, note: NOTES[etf.code] || '', belowBook };
+    console.log(etf.code + ' ' + etf.name + ': ' + stocks.length + ' 檔股票, ' + futures.length + ' 檔期貨, ' + missing.length + ' 檔缺資料, 低於淨值 ' + belowBook.count + '/' + belowBook.total);
     if (missing.length) console.log('  缺資料: ' + missing.map(m => m.code + m.name).join(', '));
   }
 

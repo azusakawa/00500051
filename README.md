@@ -29,3 +29,9 @@ git push
 ```
 
 `scripts/build.js` 會自動取近 10 日內最新且有資料的 TWSE 交易日，重新產生 `index.html`。
+
+## 自動更新
+
+已設定排程自動化（OpenCode automation），**每個工作日（週一至週五）下午 3:00（台北時間）** 自動執行 `scripts/auto-update.js`：重建頁面 → `git add` → `git commit` → `git push`。推送後 GitHub Pages 約 1 分鐘內自動更新。
+
+頁面標題下方會顯示「資料日期」與「更新時間」（台北時間）。

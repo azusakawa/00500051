@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// 產生「台股 ETF 成分股 每股淨值與現價」靜態頁面 (index.html)
+// 產生「0050 / 0051 成分股 每股淨值與現價」靜態頁面 (index.html)
+// 設計：兩檔 ETF 並排顯示，各最多顯示 10 檔股票，其餘內部滾動。
 // 資料來源：
 //   - 成分股與權重：etfinfo.tw（解析頁面內嵌 Nuxt/devalue payload）
 //   - 收盤價、股價淨值比：TWSE 開放資料「個股日本益比、殖利率及股價淨值比」
@@ -9,6 +10,8 @@
 
 const fs = require('fs');
 const path = require('path');
+
+const REPO = '00500051';
 
 const ETF_LIST = [
   { code: '0050', name: '元大臺灣50' },
@@ -102,254 +105,166 @@ function generateHtml(data) {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>台股 ETF 成分股｜每股淨值與現價</title>
+<title>0050 / 0051 成分股｜每股淨值與現價</title>
 <style>
   :root {
-    --bg: #f6f7f9; --card: #ffffff; --text: #1c2733; --muted: #6b7684;
-    --border: #e3e8ee; --accent: #0b6bcb; --accent-soft: #e8f1fb;
-    --th-bg: #f0f3f7; --hover: #f5f8fb;
+    --bg:#f6f7f9; --card:#ffffff; --text:#1c2733; --muted:#6b7684;
+    --border:#e3e8ee; --accent:#0b6bcb; --th-bg:#f0f3f7; --hover:#f5f8fb;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #101418; --card: #1a2026; --text: #e8edf2; --muted: #9aa5b1;
-      --border: #2a323b; --accent: #4da3ff; --accent-soft: #16283c;
-      --th-bg: #222a33; --hover: #202830;
+      --bg:#101418; --card:#1a2026; --text:#e8edf2; --muted:#9aa5b1;
+      --border:#2a323b; --accent:#4da3ff; --th-bg:#222a33; --hover:#202830;
     }
   }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--bg); color: var(--text);
-    font-family: -apple-system, "Segoe UI", "Microsoft JhengHei", Roboto, "Noto Sans TC", sans-serif;
-    line-height: 1.6;
-  }
-  .wrap { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
-  header h1 { font-size: 1.5rem; margin: 0 0 4px; }
-  header p { color: var(--muted); margin: 0 0 20px; font-size: 0.92rem; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
-  .tabs button {
-    padding: 8px 16px; border: 1px solid var(--border); border-radius: 8px;
-    background: var(--card); color: var(--text); cursor: pointer; font-size: 0.95rem;
-    font-family: inherit;
-  }
-  .tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-  .meta { color: var(--muted); font-size: 0.88rem; margin-bottom: 12px; }
-  .stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-  .stat {
-    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
-    padding: 10px 14px; flex: 1; min-width: 140px;
-  }
-  .stat .label { color: var(--muted); font-size: 0.8rem; }
-  .stat .value { font-size: 1.15rem; font-weight: 700; }
-  .search-row { margin-bottom: 12px; }
-  #search {
-    width: 100%; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px;
-    background: var(--card); color: var(--text); font-size: 0.95rem; font-family: inherit;
-  }
-  .table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--border); border-radius: 10px; }
-  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
-  th, td { padding: 8px 12px; text-align: right; white-space: nowrap; }
-  th:nth-child(2), td:nth-child(2), th:nth-child(3), td:nth-child(3) { text-align: left; }
-  thead th {
-    background: var(--th-bg); position: sticky; top: 0; cursor: pointer;
-    user-select: none; font-weight: 600;
-  }
-  thead th:hover { background: var(--accent-soft); }
-  tbody tr:nth-child(even) { background: color-mix(in srgb, var(--th-bg) 40%, transparent); }
-  tbody tr:hover { background: var(--hover); }
-  td.num { font-variant-numeric: tabular-nums; }
-  .arrow { font-size: 0.75rem; color: var(--accent); }
-  .notes {
-    margin-top: 24px; background: var(--card); border: 1px solid var(--border);
-    border-radius: 10px; padding: 16px 20px; font-size: 0.9rem; color: var(--muted);
-  }
-  .notes h2 { font-size: 1rem; color: var(--text); margin: 0 0 8px; }
-  .notes li { margin-bottom: 6px; }
-  footer { margin-top: 24px; color: var(--muted); font-size: 0.8rem; text-align: center; }
-  a { color: var(--accent); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,"Segoe UI","Microsoft JhengHei",Roboto,"Noto Sans TC",sans-serif; line-height:1.5; }
+  .wrap { max-width:1200px; margin:0 auto; padding:24px 16px 48px; }
+  header h1 { font-size:1.4rem; margin:0 0 4px; }
+  header p { color:var(--muted); margin:0 0 20px; font-size:0.9rem; }
+  .panels { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
+  @media (max-width:820px) { .panels { grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  .panel-head { padding:12px 16px; border-bottom:1px solid var(--border);
+    display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .panel-title { font-size:1.05rem; font-weight:700; }
+  .panel-title .code { color:var(--accent); }
+  .panel-sub { color:var(--muted); font-size:0.78rem; text-align:right; }
+  .scroll { overflow-y:auto; }
+  table { width:100%; border-collapse:collapse; font-size:0.88rem; }
+  th,td { padding:8px 12px; text-align:right; white-space:nowrap; }
+  th:nth-child(2),td:nth-child(2),th:nth-child(3),td:nth-child(3) { text-align:left; }
+  thead th { background:var(--th-bg); position:sticky; top:0; z-index:2;
+    font-weight:600; font-size:0.8rem; color:var(--muted); }
+  tbody tr:nth-child(even) { background:color-mix(in srgb, var(--th-bg) 45%, transparent); }
+  tbody tr:hover { background:var(--hover); }
+  td.num { font-variant-numeric:tabular-nums; }
+  .notes { margin-top:20px; background:var(--card); border:1px solid var(--border);
+    border-radius:12px; padding:14px 18px; font-size:0.85rem; color:var(--muted); }
+  .notes h2 { font-size:0.95rem; color:var(--text); margin:0 0 8px; }
+  .notes ul { margin:0; padding-left:20px; }
+  .notes li { margin-bottom:5px; }
+  footer { margin-top:20px; color:var(--muted); font-size:0.78rem; text-align:center; }
+  a { color:var(--accent); }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>台股 ETF 成分股：每股淨值與現價</h1>
-    <p>每股淨值 = 收盤價 ÷ 股價淨值比（TWSE 資料推算），非公司正式公告之每股淨值。</p>
+    <h1>0050 / 0051 成分股：每股淨值與現價</h1>
+    <p>每股淨值 = 收盤價 ÷ 股價淨值比（TWSE 資料推算），僅供參考。每個清單最多顯示 10 檔，其餘可卷動檢視。</p>
   </header>
-  <div class="tabs" id="tabs"></div>
-  <div class="meta" id="meta"></div>
-  <div class="stats" id="stats"></div>
-  <div class="search-row"><input id="search" type="search" placeholder="搜尋代號或名稱…"></div>
-  <div class="table-wrap">
-    <table>
-      <thead id="thead"></thead>
-      <tbody id="tbody"></tbody>
-    </table>
+  <div class="panels">
+    <div class="panel" id="panel-0050"></div>
+    <div class="panel" id="panel-0051"></div>
   </div>
   <div class="notes" id="notes"></div>
-  <footer>資料來源：TWSE 開放資料、etfinfo.tw ｜ 本頁由 <a href="https://github.com/azusakawa/tw-etf-nav">azusakawa/tw-etf-nav</a> 自動產生</footer>
+  <footer>資料來源：TWSE 開放資料、etfinfo.tw｜本頁由 <a href="https://github.com/azusakawa/${REPO}">azusakawa/${REPO}</a> 自動產生</footer>
 </div>
 <script>
 const DATA = ${dataJson};
-
-const COLUMNS = [
-  { key: 'rank', label: '#', type: 'rank' },
-  { key: 'code', label: '代號', type: 'text' },
-  { key: 'name', label: '名稱', type: 'text' },
-  { key: 'weight', label: '權重(%)', type: 'num' },
-  { key: 'close', label: '現價(元)', type: 'num' },
-  { key: 'pb', label: '股價淨值比', type: 'num' },
-  { key: 'nav', label: '每股淨值(元)', type: 'num' },
-];
-
-let currentEtf = Object.keys(DATA.etfs)[0];
-let sortKey = 'weight';
-let sortDir = -1;
-let searchTerm = '';
 
 function fmt(n, digits) {
   if (n === null || n === undefined || isNaN(n)) return '—';
   return n.toLocaleString('zh-TW', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
-function renderTabs() {
-  const tabs = document.getElementById('tabs');
-  tabs.innerHTML = '';
-  for (const code of Object.keys(DATA.etfs)) {
-    const etf = DATA.etfs[code];
-    const btn = document.createElement('button');
-    btn.textContent = code + ' ' + etf.name;
-    if (code === currentEtf) btn.className = 'active';
-    btn.addEventListener('click', () => { currentEtf = code; renderAll(); });
-    tabs.appendChild(btn);
-  }
-}
+const COLS = ['#', '代號', '名稱', '權重(%)', '現價(元)', '股價淨值比', '每股淨值(元)'];
 
-function renderMeta() {
-  const etf = DATA.etfs[currentEtf];
-  document.getElementById('meta').textContent =
-    currentEtf + ' ' + etf.name + '｜TWSE 資料日期：' + DATA.twseDate +
-    '｜頁面產生時間：' + DATA.generatedAt.slice(0, 10);
-}
+function renderPanel(code) {
+  const etf = DATA.etfs[code];
+  const panel = document.getElementById('panel-' + code);
+  panel.innerHTML = '';
 
-function renderStats() {
-  const etf = DATA.etfs[currentEtf];
-  const stocks = etf.stocks;
-  const top10 = stocks.slice(0, 10).reduce((s, x) => s + x.weight, 0);
-  const stats = document.getElementById('stats');
-  stats.innerHTML = '';
-  const items = [
-    ['成分股（股票）', stocks.length + ' 檔'],
-    ['期貨', etf.futures.length + ' 檔'],
-    ['前十大權重合計', fmt(top10, 2) + '%'],
-    ['最大持股', stocks.length ? stocks[0].name + '（' + fmt(stocks[0].weight, 2) + '%）' : '—'],
-  ];
-  for (const [label, value] of items) {
-    const div = document.createElement('div');
-    div.className = 'stat';
-    const l = document.createElement('div'); l.className = 'label'; l.textContent = label;
-    const v = document.createElement('div'); v.className = 'value'; v.textContent = value;
-    div.appendChild(l); div.appendChild(v);
-    stats.appendChild(div);
-  }
-}
+  const head = document.createElement('div');
+  head.className = 'panel-head';
+  const title = document.createElement('div');
+  title.className = 'panel-title';
+  const codeSpan = document.createElement('span');
+  codeSpan.className = 'code';
+  codeSpan.textContent = code;
+  title.appendChild(codeSpan);
+  title.appendChild(document.createTextNode(' ' + etf.name));
+  const sub = document.createElement('div');
+  sub.className = 'panel-sub';
+  const top10 = etf.stocks.slice(0, 10).reduce((s, x) => s + x.weight, 0);
+  sub.textContent = etf.stocks.length + ' 檔股票｜前十大 ' + fmt(top10, 2) + '%';
+  head.appendChild(title);
+  head.appendChild(sub);
+  panel.appendChild(head);
 
-function renderHead() {
-  const thead = document.getElementById('thead');
-  thead.innerHTML = '';
-  const tr = document.createElement('tr');
-  for (const col of COLUMNS) {
+  const scroll = document.createElement('div');
+  scroll.className = 'scroll';
+  const table = document.createElement('table');
+  const thead = document.createElement('thead');
+  const htr = document.createElement('tr');
+  for (const label of COLS) {
     const th = document.createElement('th');
-    th.textContent = col.label;
-    if (sortKey === col.key) {
-      const arrow = document.createElement('span');
-      arrow.className = 'arrow';
-      arrow.textContent = sortDir === 1 ? ' ▲' : ' ▼';
-      th.appendChild(arrow);
-    }
-    th.addEventListener('click', () => {
-      if (sortKey === col.key) { sortDir = -sortDir; } else { sortKey = col.key; sortDir = col.type === 'num' ? -1 : 1; }
-      renderAll();
-    });
-    tr.appendChild(th);
+    th.textContent = label;
+    htr.appendChild(th);
   }
-  thead.appendChild(tr);
-}
+  thead.appendChild(htr);
+  table.appendChild(thead);
 
-function renderBody() {
-  const etf = DATA.etfs[currentEtf];
-  let rows = etf.stocks.slice();
-  if (searchTerm) {
-    const q = searchTerm.toLowerCase();
-    rows = rows.filter(r => r.code.toLowerCase().includes(q) || r.name.toLowerCase().includes(q));
-  }
-  rows.sort((a, b) => {
-    let va, vb;
-    if (sortKey === 'rank') { va = etf.stocks.indexOf(a); vb = etf.stocks.indexOf(b); }
-    else if (sortKey === 'code' || sortKey === 'name') { va = a[sortKey]; vb = b[sortKey]; return sortDir * String(va).localeCompare(String(vb), 'zh-Hant'); }
-    else { va = a[sortKey]; vb = b[sortKey]; }
-    return sortDir * (va - vb);
-  });
-  const tbody = document.getElementById('tbody');
-  tbody.innerHTML = '';
-  for (const r of rows) {
+  const tbody = document.createElement('tbody');
+  etf.stocks.forEach((r, i) => {
     const tr = document.createElement('tr');
-    const rank = etf.stocks.indexOf(r) + 1;
     const cells = [
-      { text: String(rank), cls: 'num' },
-      { text: r.code, cls: '' },
-      { text: r.name, cls: '' },
-      { text: fmt(r.weight, 2), cls: 'num' },
-      { text: fmt(r.close, 2), cls: 'num' },
-      { text: fmt(r.pb, 2), cls: 'num' },
-      { text: fmt(r.nav, 2), cls: 'num' },
+      String(i + 1), r.code, r.name,
+      fmt(r.weight, 2), fmt(r.close, 2), fmt(r.pb, 2), fmt(r.nav, 2),
     ];
-    for (const c of cells) {
+    cells.forEach((txt, ci) => {
       const td = document.createElement('td');
-      td.textContent = c.text;
-      if (c.cls) td.className = c.cls;
+      td.textContent = txt;
+      if (ci >= 3) td.className = 'num';
       tr.appendChild(td);
-    }
+    });
     tbody.appendChild(tr);
-  }
-  if (!rows.length) {
-    const tr = document.createElement('tr');
-    const td = document.createElement('td');
-    td.textContent = '找不到符合「' + searchTerm + '」的股票';
-    td.colSpan = COLUMNS.length;
-    td.style.textAlign = 'center';
-    tr.appendChild(td);
-    tbody.appendChild(tr);
-  }
+  });
+  table.appendChild(tbody);
+  scroll.appendChild(table);
+  panel.appendChild(scroll);
+
+  // 限制可視高度為「表頭 + 10 列」，其餘內部滾動
+  const rowH = tbody.querySelector('tr') ? tbody.querySelector('tr').offsetHeight : 34;
+  scroll.style.maxHeight = (thead.offsetHeight + 10 * rowH) + 'px';
 }
 
 function renderNotes() {
-  const etf = DATA.etfs[currentEtf];
   const notes = document.getElementById('notes');
   notes.innerHTML = '';
   const h = document.createElement('h2');
-  h.textContent = currentEtf + ' 備註';
+  h.textContent = '備註';
   notes.appendChild(h);
   const ul = document.createElement('ul');
-  const items = [];
-  if (etf.note) items.push(etf.note);
-  if (etf.futures.length) {
-    items.push('另持有期貨：' + etf.futures.map(f => f.name + '（權重 ' + fmt(f.weight, 2) + '%）').join('、') + '，屬避險／現金管理工具，不適用每股淨值。');
+  for (const code of Object.keys(DATA.etfs)) {
+    const etf = DATA.etfs[code];
+    if (etf.note) {
+      const li = document.createElement('li');
+      li.textContent = code + '：' + etf.note;
+      ul.appendChild(li);
+    }
+    if (etf.futures.length) {
+      const li = document.createElement('li');
+      li.textContent = code + ' 另持有期貨：' + etf.futures.map(f => f.name + '（' + fmt(f.weight, 2) + '%）').join('、') + '，不適用每股淨值。';
+      ul.appendChild(li);
+    }
+    if (etf.missing.length) {
+      const li = document.createElement('li');
+      li.textContent = code + ' 無法取得 TWSE 資料：' + etf.missing.map(m => m.code + ' ' + m.name).join('、') + '。';
+      ul.appendChild(li);
+    }
   }
-  if (etf.missing && etf.missing.length) {
-    items.push('無法自 TWSE 取得資料：' + etf.missing.map(m => m.code + ' ' + m.name).join('、') + '。');
-  }
-  items.push('「股價淨值比」與「收盤價」取自 TWSE 日本益比、殖利率及股價淨值比（' + DATA.twseDate + '）；每股淨值為推算值，僅供參考。');
-  for (const t of items) {
-    const li = document.createElement('li');
-    li.textContent = t;
-    ul.appendChild(li);
-  }
+  const li = document.createElement('li');
+  li.textContent = '收盤價與股價淨值比取自 TWSE（' + DATA.twseDate + '）；每股淨值為推算值，僅供參考。';
+  ul.appendChild(li);
   notes.appendChild(ul);
 }
 
-function renderAll() { renderTabs(); renderMeta(); renderStats(); renderHead(); renderBody(); renderNotes(); }
-
-document.getElementById('search').addEventListener('input', (e) => { searchTerm = e.target.value.trim(); renderBody(); });
-renderAll();
+renderPanel('0050');
+renderPanel('0051');
+renderNotes();
 </script>
 </body>
 </html>`;

@@ -199,6 +199,60 @@ async function getOtcNav() {
   return { map, period };
 }
 
+// ── 歷史數據（每日 P/B 快照）──
+// 保存於 data/history.json，結構：{ "YYYY-MM-DD": { "代號": pb } }。
+// 每次執行時更新當日快照，並記錄「近三個月內曾一度 P/B < 1」的股票比例。
+const HISTORY_PATH = path.join(__dirname, '..', 'data', 'history.json');
+const HISTORY_WINDOW_DAYS = 92; // 近三個月（約 92 天）
+
+function loadHistory() {
+  try {
+    const raw = fs.readFileSync(HISTORY_PATH, 'utf8');
+    const h = JSON.parse(raw);
+    return (h && typeof h === 'object' && !Array.isArray(h)) ? h : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveHistory(history) {
+  const dir = path.dirname(HISTORY_PATH);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(HISTORY_PATH, JSON.stringify(history, null, 0), 'utf8');
+}
+
+// 更新歷史：以日期為鍵，存入當日所有股票的 P/B（上市＋上櫃聯集）
+function updateHistory(history, dateStr, twseMap, otcPb) {
+  const snapshot = {};
+  for (const [code, info] of Object.entries(twseMap)) {
+    if (info.pb !== null && !isNaN(info.pb)) snapshot[code] = info.pb;
+  }
+  for (const [code, pb] of Object.entries(otcPb)) {
+    if (pb !== null && !isNaN(pb)) snapshot[code] = pb;
+  }
+  history[dateStr] = snapshot;
+  return history;
+}
+
+// 計算「近三個月內曾一度 P/B < 1」的股票比例
+function historicalBelowBook(stocks, history, windowDays) {
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - windowDays * 86400000);
+  const p = (n) => String(n).padStart(2, '0');
+  const cutoffStr = cutoff.getFullYear() + '-' + p(cutoff.getMonth() + 1) + '-' + p(cutoff.getDate());
+  let count = 0;
+  for (const s of stocks) {
+    let ever = false;
+    for (const [date, snapshot] of Object.entries(history)) {
+      if (date < cutoffStr) continue;
+      const pb = snapshot[s.code];
+      if (pb !== undefined && pb < 1) { ever = true; break; }
+    }
+    if (ever) count++;
+  }
+  return { count, total: stocks.length, windowStart: cutoffStr };
+}
+
 function formatTaipei(iso) {
   const d = new Date(iso);
   const t = new Date(d.getTime() + 8 * 3600000);
@@ -282,6 +336,7 @@ function generateHtml(data) {
   <div class="view-switch" role="tablist" aria-label="資料視圖">
     <button type="button" class="view-btn active" data-view="etf" role="tab" aria-selected="true">0050 / 0051 成分股</button>
     <button type="button" class="view-btn" data-view="mc" role="tab" aria-selected="false">市值前 100 名</button>
+    <button type="button" class="view-btn" data-view="history" role="tab" aria-selected="false">歷史低淨值比</button>
   </div>
   <div id="view-etf" role="tabpanel">
     <div class="panels">
@@ -296,6 +351,9 @@ function generateHtml(data) {
       <div class="panel" id="panel-mc-otc"></div>
     </div>
     <div class="notes" id="mc-notes"></div>
+  </div>
+  <div id="view-history" role="tabpanel" hidden>
+    <div class="notes" id="history-notes"></div>
   </div>
   <footer>資料來源：TWSE 開放資料、TPEx、etfinfo.tw｜本頁由 <a href="https://github.com/azusakawa/${REPO}">azusakawa/${REPO}</a> 自動產生</footer>
 </div>
@@ -459,6 +517,69 @@ function renderMcNotes() {
   notes.appendChild(ul);
 }
 
+// 歷史低淨值比：近三個月內曾一度 P/B < 1 的股票比例
+const HISTORY_PANELS = [
+  { key: '0050', label: '0050 元大臺灣50' },
+  { key: '0051', label: '0051 元大中型100' },
+  { key: 'listed', label: '上市（TWSE）市值前 100 名' },
+  { key: 'otc', label: '上櫃（TPEx）市值前 100 名' },
+];
+
+function renderHistory() {
+  const box = document.getElementById('history-notes');
+  box.innerHTML = '';
+  const h = document.createElement('h2');
+  h.textContent = '歷史低淨值比（近三個月）';
+  box.appendChild(h);
+
+  const intro = document.createElement('p');
+  intro.style.margin = '0 0 12px';
+  intro.style.color = 'var(--muted)';
+  intro.style.fontSize = '0.85rem';
+  const days = DATA.historyDays || 0;
+  intro.textContent = '記錄自開始保存以來的每日股價淨值比，統計近三個月內「曾一度 P/B < 1（股價低於每股淨值）」的股票占比。目前已保存 ' + days + ' 個交易日。';
+  box.appendChild(intro);
+
+  const table = document.createElement('table');
+  const thead = document.createElement('thead');
+  const htr = document.createElement('tr');
+  for (const label of ['面板', '曾一度 P/B < 1', '占比']) {
+    const th = document.createElement('th');
+    th.textContent = label;
+    if (label !== '面板') th.style.textAlign = 'right';
+    htr.appendChild(th);
+  }
+  thead.appendChild(htr);
+  table.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  for (const p of HISTORY_PANELS) {
+    const stat = DATA.historyStats[p.key];
+    const tr = document.createElement('tr');
+    const tdName = document.createElement('td');
+    tdName.textContent = p.label;
+    tr.appendChild(tdName);
+    const tdCount = document.createElement('td');
+    tdCount.className = 'num';
+    tdCount.textContent = stat ? (stat.count + '/' + stat.total) : '—';
+    tr.appendChild(tdCount);
+    const tdPct = document.createElement('td');
+    tdPct.className = 'num';
+    tdPct.textContent = stat && stat.total ? (stat.count / stat.total * 100).toFixed(1) + '%' : '—';
+    tr.appendChild(tdPct);
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  box.appendChild(table);
+
+  const note = document.createElement('p');
+  note.style.margin = '12px 0 0';
+  note.style.color = 'var(--muted)';
+  note.style.fontSize = '0.78rem';
+  note.textContent = '數據來源：TWSE 日行情（股價淨值比）與 TPEx 股價淨值比分析，每日更新。';
+  box.appendChild(note);
+}
+
 // ── 視圖切換 ──
 const VIEW_META = {
   etf: {
@@ -469,11 +590,16 @@ const VIEW_META = {
     title: '上市上櫃市值前 100 名：市值、現價與每股淨值',
     desc: '上市（TWSE）市值 = 已發行普通股數 × 現價；上櫃（TPEx）市值取自交易所每日市場資訊。市值單位為億元。「低於淨值比例」指股價淨值比 < 1（股價低於每股淨值）的股票占比。每個清單內部可卷動檢視全部 100 檔。',
   },
+  history: {
+    title: '歷史低淨值比：近三個月曾一度 P/B < 1 的股票比例',
+    desc: '統計各面板成分股在近三個月內「曾一度 P/B < 1（股價低於每股淨值）」的占比。數據每日更新，保存自開始記錄起的所有交易日。',
+  },
 };
 
 function switchView(name) {
   document.getElementById('view-etf').hidden = name !== 'etf';
   document.getElementById('view-mc').hidden = name !== 'mc';
+  document.getElementById('view-history').hidden = name !== 'history';
   for (const btn of document.querySelectorAll('.view-btn')) {
     const on = btn.dataset.view === name;
     btn.classList.toggle('active', on);
@@ -485,9 +611,11 @@ function switchView(name) {
   if (name === 'etf') {
     renderPanel('0050');
     renderPanel('0051');
-  } else {
+  } else if (name === 'mc') {
     renderMcPanel('listed');
     renderMcPanel('otc');
+  } else if (name === 'history') {
+    renderHistory();
   }
 }
 
@@ -580,6 +708,19 @@ async function main() {
   const marketCap = buildMarketCap(twse, navData, shares, otcMv, otcPb, otcNav);
   console.log('市值前 100 名: 上市 ' + marketCap.listed.length + ' 檔, 上櫃 ' + marketCap.otc.length + ' 檔');
 
+  // 更新歷史數據（当日 P/B 快照），並計算「近三個月內曾一度 P/B < 1」比例
+  const history = loadHistory();
+  updateHistory(history, twse.dateStr, twse.map, otcPb);
+  saveHistory(history);
+
+  const historyStats = {};
+  for (const code of Object.keys(etfs)) {
+    historyStats[code] = historicalBelowBook(etfs[code].stocks, history, HISTORY_WINDOW_DAYS);
+  }
+  historyStats.listed = historicalBelowBook(marketCap.listed, history, HISTORY_WINDOW_DAYS);
+  historyStats.otc = historicalBelowBook(marketCap.otc, history, HISTORY_WINDOW_DAYS);
+  console.log('歷史統計（近三個月）: ' + Object.keys(historyStats).length + ' 個面板');
+
   const data = {
     twseDate: twse.dateStr,
     navPeriod: navData.period ? navData.period.year + '年第' + navData.period.season + '季' : null,
@@ -587,6 +728,8 @@ async function main() {
     generatedAt: new Date().toISOString(),
     etfs,
     marketCap,
+    historyStats,
+    historyDays: Object.keys(history).length,
   };
 
   const html = generateHtml(data);

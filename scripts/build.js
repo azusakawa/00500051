@@ -531,7 +531,7 @@ function renderHistory() {
   for (const p of [{ key: 'date', label: '日期' }].concat(HISTORY_PANELS)) {
     const th = document.createElement('th');
     th.textContent = p.label;
-    if (p.key !== 'date') th.style.textAlign = 'right';
+    th.style.textAlign = p.key === 'date' ? 'left' : 'right';
     htr.appendChild(th);
   }
   thead.appendChild(htr);
@@ -543,11 +543,13 @@ function renderHistory() {
     const tr = document.createElement('tr');
     const tdDate = document.createElement('td');
     tdDate.textContent = date;
+    tdDate.style.textAlign = 'left';
     tr.appendChild(tdDate);
     for (const p of HISTORY_PANELS) {
       const stat = DATA.dailyStats[date][p.key];
       const td = document.createElement('td');
       td.className = 'num';
+      td.style.textAlign = 'right';
       td.textContent = stat ? stat.pct.toFixed(2) + '%' : '—';
       tr.appendChild(td);
     }

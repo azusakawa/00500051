@@ -336,7 +336,7 @@ function generateHtml(data) {
   <div id="view-history" role="tabpanel" hidden>
     <div class="notes" id="history-notes"></div>
   </div>
-  <footer>資料來源：TWSE 開放資料、TPEx、etfinfo.tw｜本頁由 <a href="https://github.com/azusakawa/${REPO}">azusakawa/${REPO}</a> 自動產生</footer>
+  <footer>資料來源：TWSE 開放資料、TPEx、etfinfo.tw｜本頁由 <a href="https://github.com/azusakawa/${REPO}">azusakawa/${REPO}</a> 自動產生<br>© <span id="year"></span> azusakawa</footer>
 </div>
 <script>
 const DATA = ${dataJson};
@@ -613,6 +613,7 @@ for (const btn of document.querySelectorAll('.view-btn')) {
 renderNotes();
 renderMcNotes();
 switchView('etf');
+document.getElementById('year').textContent = new Date().getFullYear();
 </script>
 </body>
 </html>`;
